@@ -253,7 +253,16 @@ const PIM_SKIP_LAYERS = new Set(["Parcels", "Parcels - MapBlockLot", "Blocks", "
 const junkField = (k) => /^(objectid|shape|fid_)/i.test(k.replace(/^.*\./, "")) || /shape_(length|area)$/i.test(k);
 const blank = (v) => v == null || v === "" || v === "Null" || v === " ";
 const linkOrText = (v) => /^https?:\/\/\S+$/.test(String(v)) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(String(v).replace(/^https?:\/\/(www\.)?/, "").slice(0, 60))}</a>` : esc(v);
-let lastCity = "";
+let lastCity = "", lastRelay = "";
+// Optional relay for PIM's referrer-locked layers (permits, assessor, complaints). Off unless configured:
+// set window.RELAY_URL in config.js, or open the site once with ?relay=https://<worker>/arcgis/
+const RELAY = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get("relay");
+    if (q !== null) { if (q) localStorage.setItem("relay", q); else localStorage.removeItem("relay"); }
+    return (q || localStorage.getItem("relay") || window.RELAY_URL || "").replace(/\/?$/, "/");
+  } catch (e) { return (window.RELAY_URL || "").replace(/\/?$/, "/"); }
+})().replace(/^\/$/, "");
 async function loadCityLayers(pt, reqId) {
   const box = $("city");
   if (!box) return;
@@ -273,6 +282,63 @@ async function loadCityLayers(pt, reqId) {
     lastCity = `<h2 class="sec">Zoning and city layers</h2><p class="muted">Couldn't load SF Planning's map layers (${esc(e.message)}).</p>`;
   }
   const b2 = $("city"); if (b2) b2.innerHTML = lastCity;
+  if (RELAY) loadRelayLayers(pt, reqId);
+}
+async function loadRelayLayers(pt, reqId) {
+  const [x, y] = pt, d = 0.002;
+  const box = () => $("relayed");
+  if (box()) box().innerHTML = '<p class="loading">Loading all DBI permits, assessor record and complaints…</p>';
+  const body = new URLSearchParams({ f: "json", geometry: `${x},${y}`, geometryType: "esriGeometryPoint", sr: "4326", layers: "all:29,34,68", tolerance: "0",
+    mapExtent: `${x - d},${y - d},${x + d},${y + d}`, imageDisplay: "400,400,96", returnGeometry: "false", returnFieldName: "true", returnUnformattedValues: "true" });
+  try {
+    const r = await fetch(RELAY + "PIM_v34/MapServer/identify", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
+    const j = await r.json();
+    if (reqId !== viewReq) return;
+    if (j.error) throw new Error(j.error.message || "relay error");
+    lastRelay = renderRelayed(j.results || []);
+  } catch (e) {
+    if (reqId !== viewReq) return;
+    lastRelay = `<h2 class="sec">All DBI permits, assessor and complaints</h2><p class="muted">Couldn't reach the relay (${esc(e.message)}).</p>`;
+  }
+  if (box()) box().innerHTML = lastRelay;
+}
+const ASR_LABELS = { blklot: "Block/lot", landval: "Land value", strucval: "Structure value", fixtval: "Fixtures value", othrval: "Other value",
+  priorprice: "Prior sale price", priorsaledate: "Prior sale date", currprice: "Last sale price", currsaledate: "Last sale date", lotshape: "Lot shape",
+  lotfrontage: "Lot frontage (ft)", lotdepth: "Lot depth (ft)", lotarea: "Lot area (sq ft)", bldgsqft: "Building area (sq ft)", yrbuilt: "Year built",
+  prop_type_display: "Property type", construction_type: "Construction type" };
+function renderRelayed(results) {
+  const by = (n) => results.filter((r) => r.layerName === n).map((r) => r.attributes || {});
+  const fdate = (v) => (typeof v === "number" ? fmtDate(v) : blank(v) ? "" : String(v));
+  const money = (v) => (typeof v === "number" ? "$" + v.toLocaleString() : blank(v) ? "" : String(v));
+  const tableOf = (rows, spec) => `<div class="scroll"><table><thead><tr>${spec.map(([, l]) => `<th>${esc(l)}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map((r) => `<tr>${spec.map(([k, , f]) => `<td>${esc(f ? f(r[k]) : blank(r[k]) ? "" : r[k])}</td>`).join("")}</tr>`).join("") + "</tbody></table></div>";
+  let html = '<h2 class="sec">All DBI permits, assessor and complaints</h2>';
+  // Assessor
+  const asr = by("Assessor");
+  const valueKeys = /val$|price$/i, dateKeys = /date$/i;
+  asr.forEach((a) => {
+    const ks = Object.keys(a).filter((k) => !junkField(k) && !blank(a[k]));
+    const total = ["landval", "strucval", "fixtval", "othrval"].reduce((s, k) => s + (Number(a[k]) || 0), 0);
+    html += `<details class="card" open><summary><span class="ct">Assessor record${a.prop_type_display ? ": " + esc(a.prop_type_display) : ""}</span>
+      <span class="cs">${[a.units != null ? a.units + " units" : "", a.bldgsqft ? Number(a.bldgsqft).toLocaleString() + " sq ft building" : "", a.yrbuilt ? "built " + a.yrbuilt : "", total ? "assessed " + money(total) : ""].filter(Boolean).map(esc).join(" · ")}</span></summary>
+      <div class="body"><dl class="kv">${ks.map((k) => `<dt>${esc(ASR_LABELS[k] || k.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()))}</dt><dd>${esc(valueKeys.test(k) ? money(a[k]) : dateKeys.test(k) ? fdate(a[k]) : a[k])}</dd>`).join("")}</dl></div></details>`;
+  });
+  // DBI permits (layer has exact duplicate rows differing only by OBJECTID)
+  const seen = new Set();
+  const permits = by("DBI - Building Permits").filter((p) => { const { OBJECTID, ...rest } = p; const k = JSON.stringify(rest); if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => (b.file_date || 0) - (a.file_date || 0));
+  if (permits.length) {
+    const housing = lastData ? new Set(lastData.permits.keys()) : new Set();
+    html += `<details class="card"><summary><span class="ct">All DBI building permits (${permits.length})</span><span class="cs">Every permit on the lot, housing-related or not. Marked ★ if it's in the housing dataset above.</span></summary><div class="body">` +
+      tableOf(permits.map((p) => ({ ...p, app_no: (housing.has(String(p.app_no)) ? "★ " : "") + p.app_no })), [["app_no", "Permit"], ["file_date", "Filed", fdate], ["laststatus", "Status"], ["laststatusdate", "Status date", fdate], ["FormName", "Type"], ["description", "Description"], ["cost", "Cost", money], ["existingunits", "Existing units"], ["proposedunits", "Proposed units"], ["netunits", "Net units"], ["existinguse", "Existing use"], ["proposeduse", "Proposed use"], ["address", "Address"]]) + "</div></details>";
+  }
+  const comp = by("DBI Complaints").sort((a, b) => (b.LASTSTATUSDATE || 0) - (a.LASTSTATUSDATE || 0));
+  if (comp.length) {
+    html += `<details class="card"><summary><span class="ct">DBI complaints (${comp.length})</span></summary><div class="body">` +
+      tableOf(comp, [["COMPLAINT_NUMBER", "Complaint"], ["ADDRESS", "Address"], ["LASTSTATUS", "Status"], ["LASTSTATUSDATE", "Status date", fdate]]) + "</div></details>";
+  }
+  if (!asr.length && !permits.length && !comp.length) html += '<p class="muted">Nothing found on this parcel.</p>';
+  return html + '<p class="small muted">From SF Planning\'s Property Information Map (permit, assessor and complaint layers), via your relay.</p>';
 }
 function renderCity(results) {
   const groups = new Map();
@@ -490,6 +556,7 @@ function renderParcel(d, title) {
     <div class="toolbar"><label class="chk"><input type="checkbox" id="showEmpty" ${showEmpty ? "checked" : ""}> Show empty and "No" fields</label>
       <button class="ghost" id="expandAll" type="button">Expand all</button></div>
     <div id="city">${lastCity}</div>
+    <div id="relayed">${lastRelay}</div>
     ${!projects.length && !permits.length ? `<p>No Planning projects or housing permits are recorded on this parcel in the Housing Data System.</p>` : ""}
     ${evU.length ? `<h2 class="sec">Timeline</h2><ul class="tl">${evU.slice(0, 40).map((e) => `<li><span class="d">${esc(fmtDate(e.ms))}</span><span class="dot" style="background:${STAGE_COLORS[e.s]}"></span><span>${esc(e.text)}</span></li>`).join("")}</ul>${evU.length > 40 ? `<p class="small muted">Showing the latest 40 of ${evU.length} events.</p>` : ""}` : ""}
     ${projects.length ? `<h2 class="sec">Planning projects (${projects.length})</h2>` + projects.map(projCard).join("") : ""}
@@ -522,7 +589,7 @@ async function openView(spec, title) {
     renderParcel(d, title);
     const firstWithLoc = [...d.projects.values(), ...d.permits.values()].find((r) => isFinite(parseFloat(r.lat_representative)) && isFinite(parseFloat(r.lon_representative)));
     const pt = firstWithLoc ? [parseFloat(firstWithLoc.lon_representative), parseFloat(firstWithLoc.lat_representative)] : null;
-    lastCity = "";
+    lastCity = ""; lastRelay = "";
     const inside = await highlightParcel(spec.blocklots || [], pt);
     if (id === viewReq) loadCityLayers(inside, id);
   } catch (e) {

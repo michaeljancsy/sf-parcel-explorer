@@ -25,6 +25,11 @@ It also works as-is on GitHub Pages, Netlify, etc.
 - Zoning, height, special use districts, historic status, all Planning (PPTS) records, hazard zones,
   SB 79 and other overlays: SF Planning's Property Information Map open service
   (sfplanninggis.org PlanningData MapServer identify), one call per parcel.
+- Optional: every DBI permit on the lot (not just housing ones), the assessor record and DBI
+  complaints, from PIM's referrer-locked layers. Browsers can't send the Referer those need, so this
+  needs a relay (the Cloudflare Worker in the PIM prototype, `worker.js`). Set its URL in
+  `config.js`, or open the site once with `?relay=https://<worker>/arcgis/`. Without a relay this
+  section is simply hidden.
 - Parcel outlines and the address fallback search: DataSF "Parcels – Active and Retired" (acdm-wktn).
 - Basemap: CARTO Positron. Map library: MapLibre GL 4.7.1 (vendored in `vendor/`).
 

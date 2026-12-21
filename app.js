@@ -585,8 +585,17 @@ async function search(q) {
     await Promise.all(tasks);
     // Filter address hits to an exact house number when one was typed.
     let res = out.filter((r) => !r.addr || !a.num || r.addr.toUpperCase().startsWith(a.num + " ") || new RegExp("^" + a.num + "[A-Z]?\\s").test(r.addr.toUpperCase()));
-    const seen = new Set();
-    res = res.filter((r) => { const k = r.kind === "bl" ? "bl" + r.id : r.kind + r.id; if (!r.id || seen.has(k)) return false; seen.add(k); return true; });
+    // One result per address: condo buildings have many block/lots at the same address, opened together.
+    const byAddr = new Map(), other = [], seen = new Set();
+    for (const r of res) {
+      if (!r.id) continue;
+      if (r.kind === "bl") {
+        const k = String(r.title || "").toUpperCase().replace(/\s+/g, " ").trim();
+        if (!byAddr.has(k)) byAddr.set(k, { ...r, lots: new Set() });
+        byAddr.get(k).lots.add(r.id);
+      } else if (!seen.has(r.kind + r.id)) { seen.add(r.kind + r.id); other.push(r); }
+    }
+    res = [...byAddr.values()].map((r) => { const lots = [...r.lots]; return { ...r, id: lots.join(","), sub: (lots.length > 1 ? "Block/lots " : "Block/lot ") + lots.slice(0, 6).join(", ") + (lots.length > 6 ? ` +${lots.length - 6} more` : "") }; }).concat(other);
     // Fallback: DataSF parcels by address (shows parcels with no records too)
     if (!res.length && a.num) {
       try {

@@ -532,12 +532,14 @@ async function openView(spec, title) {
 }
 
 // ---------- routing ----------
+let pendingTitle = null; // address the person searched for, used as the parcel view's title
 function go(h) { if (location.hash === "#" + h) route(); else location.hash = h; }
 async function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (h.startsWith("bl-")) {
     // May be a comma list: a condo's "map" block/lot plus the unit's own block/lot.
-    openView({ blocklots: h.slice(3).split(",").filter(Boolean) }, null);
+    const t = pendingTitle; pendingTitle = null;
+    openView({ blocklots: h.slice(3).split(",").filter(Boolean) }, t);
   } else if (h.startsWith("prj-") || h.startsWith("pmt-")) {
     const id = h.slice(4), isPrj = h.startsWith("prj-");
     $("detail").innerHTML = `<p class="loading">Looking up ${esc(id)}…</p>`;
@@ -606,14 +608,14 @@ async function search(q) {
     }
     const num = (t) => parseInt(String(t || "").match(/^\d+/)?.[0] || "1e9");
     res.sort((x, y) => String(x.title || "").replace(/^[\d\s-]+/, "").localeCompare(String(y.title || "").replace(/^[\d\s-]+/, "")) || num(x.title) - num(y.title));
-    if (res.length === 1) { box.hidden = true; go((res[0].kind === "bl" ? "bl-" : res[0].kind + "-") + res[0].id); return; }
+    if (res.length === 1) { box.hidden = true; if (res[0].kind === "bl") pendingTitle = res[0].title; go((res[0].kind === "bl" ? "bl-" : res[0].kind + "-") + res[0].id); return; }
     box.innerHTML = res.length
       ? `<h3>${res.length} match${res.length > 1 ? "es" : ""}</h3>` + res.slice(0, 60).map((r) => `<button class="result" data-go="${r.kind === "bl" ? "bl-" : r.kind + "-"}${esc(r.id)}"><b>${esc(r.title || r.id)}</b><br><span class="muted small">${esc(r.sub)}</span></button>`).join("")
       : `<p>No matches for “${esc(q)}”. Try just the number and street name, like “2 Geneva”.</p>`;
   } catch (e) { box.innerHTML = `<p class="err">Search failed: ${esc(e.message)}</p>`; }
 }
 $("searchForm").addEventListener("submit", (e) => { e.preventDefault(); search($("q").value); });
-$("results").addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
+$("results").addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) { if (b.dataset.go.startsWith("bl-")) pendingTitle = b.querySelector("b")?.textContent || null; go(b.dataset.go); } });
 
 loadPoints().catch((e) => { $("loadNote").innerHTML = `<span class="err">Couldn't load map points: ${esc(e.message)}</span>`; });
 if (location.hash.length > 1) route();

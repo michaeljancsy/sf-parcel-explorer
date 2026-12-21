@@ -33,15 +33,15 @@
   </aside>
   <div id="mapWrap">
     <div id="map"></div>
-    <div id="legend" class="panel">
-      <div class="lg-title">Show</div>
+    <details id="legend" class="panel" open>
+      <summary class="lg-title">Map layers</summary>
       <div id="typeFilters"></div>
       <div id="stageFilters"></div>
       <label class="chk"><input type="checkbox" id="onlyUnits"> Only records adding or removing units</label>
       <div id="parcelNote" class="muted small"></div>
       <div id="loadNote" class="small">Loading map points…</div>
       <div id="refreshNote" class="muted small"></div>
-    </div>
+    </details>
   </div>
 </main>
 <script src="vendor/maplibre-gl.js"></script>

@@ -77,6 +77,8 @@ const map = new maplibregl.Map({
   center: [-122.437, 37.758], zoom: 12, maxZoom: 20, hash: false,
 });
 map.addControl(new maplibregl.NavigationControl(), "top-right");
+const mapRO = new ResizeObserver(() => map.resize());
+mapRO.observe($("mapWrap"));
 map.addControl(new maplibregl.ScaleControl({ unit: "imperial" }), "bottom-right");
 
 const filters = { types: { project: true, permit: true }, stages: Object.fromEntries(Object.keys(STAGE_COLORS).map((s) => [s, true])), onlyUnits: false };
@@ -606,4 +608,5 @@ $("results").addEventListener("click", (e) => { const b = e.target.closest("[dat
 
 loadPoints().catch((e) => { $("loadNote").innerHTML = `<span class="err">Couldn't load map points: ${esc(e.message)}</span>`; });
 if (location.hash.length > 1) route();
+if (innerWidth < 800) $("legend").open = false;
 }

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SF parcel housing explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="vendor/maplibre-gl.css" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+<link rel="icon" href="favicon.svg">
+</head>
+<body>
+<header id="top">
+  <h1><a href="#" id="home">SF parcel housing explorer</a></h1>
+  <form id="searchForm" role="search" autocomplete="off">
+    <input id="q" type="search" placeholder="Address, block/lot, permit or project ID" aria-label="Search">
+    <button type="submit">Search</button>
+  </form>
+</header>
+<main>
+  <aside id="side">
+    <div id="results" hidden></div>
+    <div id="detail">
+      <section class="intro">
+        <h2>Click a dot or parcel, or search an address</h2>
+        <p>Every Planning project and housing building permit in the city's Housing Data System, read live from the same data that powers the
+          <a href="https://app.powerbigov.us/view?r=eyJrIjoiNWVjNzUxMDItYzA4Zi00NjdkLWJhYWUtZjI0OGRmNDYzZWJlIiwidCI6IjIyZDVjMmNmLWNlM2UtNDQzZC05YTdmLWRmY2MwMjMxZjczZiJ9" target="_blank" rel="noopener">SF Planning / DBI housing dashboard</a>.
+          Parcel outlines appear when you zoom in close.</p>
+      </section>
+    </div>
+  </aside>
+  <div id="mapWrap">
+    <div id="map"></div>
+    <div id="legend" class="panel">
+      <div class="lg-title">Show</div>
+      <div id="typeFilters"></div>
+      <div id="stageFilters"></div>
+      <label class="chk"><input type="checkbox" id="onlyUnits"> Only records adding or removing units</label>
+      <div id="parcelNote" class="muted small"></div>
+      <div id="loadNote" class="small">Loading map points…</div>
+      <div id="refreshNote" class="muted small"></div>
+    </div>
+  </div>
+</main>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="schema.js"></script>
+<script src="labels.js"></script>
+<script src="api.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
